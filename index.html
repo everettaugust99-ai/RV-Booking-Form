@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RV Park Booking Form</title>
+<style>
+  body { font-family: Arial, sans-serif; }
+  label { display: block; margin-top: 10px; }
+  select option.unavailable { background-color: #f88; color: #000; }
+  .total { margin-top: 10px; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<h2>Seaside RV Park Booking</h2>
+<form id="bookingForm">
+  <label>Full Name: <input type="text" name="name" required></label>
+  <label>Email: <input type="email" name="email" required></label>
+  <label>Phone: <input type="text" name="phone" required></label>
+  <label>Check-in: <input type="date" name="checkin" required></label>
+  <label>Check-out: <input type="date" name="checkout" required></label>
+  <label>Site: 
+    <select name="site" id="siteSelect" required>
+      <option value="">Select Site</option>
+    </select>
+  </label>
+  <label>RV Type:
+    <select name="rvType" required>
+      <option value="">Select Type</option>
+      <option value="Travel Trailer">Travel Trailer</option>
+      <option value="Fifth Wheel">Fifth Wheel</option>
+      <option value="Motorhome">Motorhome</option>
+    </select>
+  </label>
+  <label>RV Length (ft): <input type="number" name="rvLength" required></label>
+  <label>Hookup:
+    <select name="hookup" required>
+      <option value="">Select Hookup</option>
+      <option value="Full Hookup">Full Hookup</option>
+      <option value="Water & Power">Water & Power</option>
+      <option value="Dry Camping">Dry Camping</option>
+    </select>
+  </label>
+  <label>Adults: <input type="number" name="adults" required></label>
+  <label>Children: <input type="number" name="children"></label>
+  <label>Pets: <input type="number" name="pets"></label>
+  <label>Special Requests: <textarea name="special"></textarea></label>
+  
+  <div class="total" id="totalCost">Total: $0</div>
+  <button type="submit">Submit Booking</button>
+</form>
+
+<script>
+const googleSheetCsvUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSs-vwdvMrv2xQ-1jjJVnd-mFEO6ngoWS3BrgPnDEOmfnf1183LUmGGrcF8A2UnCmWG7Mo3Og6yb1vp/pub?output=csv";
+
+let bookings = [];
+
+async function loadBookings() {
+  const response = await fetch(googleSheetCsvUrl);
+  const text = await response.text();
+  const rows = text.trim().split("\n").slice(1); // skip header
+  bookings = rows.map(r => {
+    const [site, start, end] = r.split(",");
+    return { site, start, end };
+  });
+  populateSites();
+}
+
+function populateSites() {
+  const select = document.getElementById("siteSelect");
+  select.innerHTML = '<option value="">Select Site</option>';
+  for (let i = 1; i <= 14; i++) {
+    const option = document.createElement("option");
+    option.value = i;
+    option.textContent = `Site ${i}`;
+    select.appendChild(option);
+  }
+  markUnavailable();
+}
+
+function markUnavailable() {
+  const checkinInput = document.querySelector("input[name='checkin']");
+  const checkoutInput = document.querySelector("input[name='checkout']");
+  
+  checkinInput.addEventListener("change", updateUnavailable);
+  checkoutInput.addEventListener("change", updateUnavailable);
+}
+
+function updateUnavailable() {
+  const checkin = document.querySelector("input[name='checkin']").value;
+  const checkout = document.querySelector("input[name='checkout']").value;
+  const select = document.getElementById("siteSelect");
+  
+  for (let option of select.options) {
+    option.disabled = false;
+    option.classList.remove("unavailable");
+    if (!option.value) continue;
+    const siteBookings = bookings.filter(b => b.site == option.value);
+    for (let b of siteBookings) {
+      if (checkin && checkout && !(checkout <= b.start || checkin >= b.end)) {
+        option.disabled = true;
+        option.classList.add("unavailable");
+      }
+    }
+  }
+}
+
+function calculateTotal() {
+  const adults = Number(document.querySelector("input[name='adults']").value) || 0;
+  const children = Number(document.querySelector("input[name='children']").value) || 0;
+  const pets = Number(document.querySelector("input[name='pets']").value) || 0;
+  const nights = getNights();
+  const rate = 50; // example $50 per night per site
+  const total = nights * rate;
+  document.getElementById("totalCost").textContent = `Total: $${total}`;
+}
+
+function getNights() {
+  const checkin = new Date(document.querySelector("input[name='checkin']").value);
+  const checkout = new Date(document.querySelector("input[name='checkout']").value);
+  if (!checkin || !checkout) return 0;
+  const diff = (checkout - checkin)/(1000*60*60*24);
+  return diff > 0 ? diff : 0;
+}
+
+document.getElementById("bookingForm").addEventListener("input", calculateTotal);
+
+document.getElementById("bookingForm").addEventListener("submit", function(e){
+  e.preventDefault();
+  alert("Booking submitted! Please check your email for confirmation.");
+  this.reset();
+  document.getElementById("totalCost").textContent = "Total: $0";
+});
+
+loadBookings();
+</script>
+
+</body>
+</html>
